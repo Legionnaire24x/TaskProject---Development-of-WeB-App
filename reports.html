@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TaskManager – Reports</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+
+  <!-- SheetJS for Excel export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <!-- Initial theme -->
+  <script>
+    (function () {
+      const pref = localStorage.getItem('theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (pref === 'dark' || (!pref && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+
+<body class="bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100">
+  <header class="border-b border-slate-200 dark:border-slate-700 sticky top-0 z-40 bg-white/80 dark:bg-slate-900/80 backdrop-blur">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+      <a href="index.html" class="flex items-center gap-2">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+        <strong class="tracking-wide">TaskManager</strong>
+      </a>
+      <nav aria-label="Primary" class="hidden md:block">
+        <ul class="flex items-center gap-6 text-sm">
+          <li><a class="hover:underline" href="index.html">Dashboard</a></li>
+          <li><a class="hover:underline" href="tasks.html">Tasks</a></li>
+          <li><a class="hover:underline font-semibold" href="reports.html">Reports</a></li>
+        </ul>
+      </nav>
+      <button id="themeToggle" class="text-xs px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800" aria-pressed="false">
+        Light / Dark
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 grid gap-6">
+    <section class="grid sm:grid-cols-3 gap-4">
+      <article class="p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+        <h2 class="font-medium">Totals</h2>
+        <p id="total" class="text-2xl font-semibold mt-1">0</p>
+        <p class="text-sm text-slate-500">All tasks</p>
+      </article>
+      <article class="p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+        <h2 class="font-medium">Open</h2>
+        <p id="open" class="text-2xl font-semibold mt-1">0</p>
+        <p class="text-sm text-slate-500">Not done</p>
+      </article>
+      <article class="p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+        <h2 class="font-medium">Done</h2>
+        <p id="done" class="text-2xl font-semibold mt-1">0</p>
+        <p class="text-sm text-slate-500">Completed</p>
+      </article>
+    </section>
+
+    <section class="p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+      <h2 class="font-medium mb-2">Tasks by Due Date (Next 7 Days)</h2>
+      <ul id="upcoming" class="list-disc pl-5 text-sm"></ul>
+    </section>
+
+    <!-- Excel Export -->
+    <section class="p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+      <h2 class="font-medium mb-2">Export (Excel)</h2>
+      <button id="download" class="px-3 py-1.5 text-xs rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">
+        Download tasks.xlsx
+      </button>
+    </section>
+  </main>
+
+  <footer class="mt-10 border-t border-slate-200 dark:border-slate-700">
+    <div class="max-w-6xl mx-auto px-4 py-6 text-sm flex items-center justify-between">
+      <p>&copy; <span id="year"></span> TaskManager Prototype</p>
+      <p class="text-slate-500">Reports</p>
+    </div>
+  </footer>
+
+  <!-- Theme Toggle -->
+  <script>
+    (function () {
+      const btn = document.getElementById('themeToggle');
+      const sync = () => btn.setAttribute('aria-pressed', String(document.documentElement.classList.contains('dark')));
+      btn.addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('theme', isDark ? 'dark' : 'light');
+        sync();
+      });
+      sync();
+    })();
+  </script>
+
+  <!-- Report Logic + Excel Export -->
+  <script>
+    const tasks = JSON.parse(localStorage.getItem('tm.tasks.v1') || '[]');
+
+    // Totals
+    const total = tasks.length;
+    const done = tasks.filter(t => t.done).length;
+    const open = total - done;
+    document.getElementById('total').textContent = total;
+    document.getElementById('open').textContent = open;
+    document.getElementById('done').textContent = done;
+
+    // Upcoming (next 7 days)
+    const upcoming = document.getElementById('upcoming');
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const in7 = new Date(today); in7.setDate(today.getDate() + 7);
+
+    tasks
+      .filter(t => t.due)
+      .map(t => ({ ...t, dueDate: new Date(t.due) }))
+      .filter(t => t.dueDate >= today && t.dueDate <= in7)
+      .sort((a, b) => a.dueDate - b.dueDate)
+      .forEach(t => {
+        const li = document.createElement('li');
+        li.textContent = `${t.title} — Due ${t.due}`;
+        upcoming.appendChild(li);
+      });
+
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Export to Excel (.xlsx)
+    document.getElementById('download').addEventListener('click', () => {
+      const rows = tasks.map(t => ({
+        Title: t.title || '',
+        Due: t.due || '',
+        Done: t.done ? 'Yes' : 'No',
+        Notes: t.notes || ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Tasks');
+      XLSX.writeFile(wb, 'tasks.xlsx');
+    });
+  </script>
+</body>
+</html>
